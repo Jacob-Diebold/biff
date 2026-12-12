@@ -65,6 +65,15 @@ export function WorkingCopyCollaboration(props: { id: string; workingCopyId: str
     }
   }, [props.id, attempt]);
 
+  /** Capture the working copy again after the reader edits a file, as the agent's edits do. */
+  function refreshAfterEdit() {
+    trpc.agentSessions.refresh.mutate({ id: props.id }).then(
+      (next) =>
+        setSession((current) => (!current || next.updatedAt >= current.updatedAt ? next : current)),
+      (cause: Error) => setError(cause.message),
+    );
+  }
+
   if (!session)
     return (
       <p className="muted">
@@ -81,6 +90,8 @@ export function WorkingCopyCollaboration(props: { id: string; workingCopyId: str
       revision={snapshot.selected.change_id}
       data={snapshot}
       error={error}
+      // A finished session keeps its final snapshot, so its diff stays read-only.
+      onEdited={session.finished ? undefined : refreshAfterEdit}
       discussion={{ workingCopy: snapshot.workingCopy.id, id: session.reviewId }}
       controls={<span className="muted">{session.finished ? "Finished" : "Agent connected"}</span>}
     />
