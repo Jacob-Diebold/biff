@@ -24,6 +24,7 @@ import {
   shortcutId,
   subscribeKeymap,
 } from "./keymap";
+import { undoShortcuts } from "./undo";
 
 interface ShortcutGroup {
   title: string;
@@ -31,7 +32,7 @@ interface ShortcutGroup {
 }
 
 const catalog: ShortcutGroup[] = [
-  { title: "Everywhere", shortcuts: historyShortcuts },
+  { title: "Everywhere", shortcuts: [...undoShortcuts, ...historyShortcuts] },
   { title: "Review", shortcuts: [...viewerShortcuts, ...progressShortcuts] },
   { title: "PR inbox", shortcuts: [...inboxShortcuts, ...authorShortcuts] },
   { title: "Comment list", shortcuts: commentShortcuts },

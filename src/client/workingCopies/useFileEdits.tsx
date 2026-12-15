@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { WorkingFile } from "../../shared/workingCopies/workingCopies";
-import { matchesShortcut, registerShortcuts, type Shortcut } from "../app/shortcuts";
 import { activities, useActivityEntries } from "../resources/activity";
 import { activityKeys } from "../resources/activityKeys";
 import { backgroundWrite } from "../resources/backgroundWrite";
 import { trpc } from "../resources/trpc";
+import { pushUndo, useUndoOwner } from "../app/undo";
 
 /** An edit the server did not write, because the file on disk no longer matched the diff. */
 interface Conflict {
@@ -24,8 +24,6 @@ interface SavedEdit {
   hash: string;
 }
 
-const undoShortcuts: Shortcut[] = [{ keys: "Mod+z", description: "Undo the last saved file edit" }];
-
 // Activity outlives the review that started a save. Keep the conflicting text for the same lifetime.
 const conflicts = new Map<string, Conflict>();
 
@@ -34,7 +32,8 @@ const conflicts = new Map<string, Conflict>();
  *
  * The server writes only if the file still has the contents the diff showed when the edit
  * started. Otherwise `notice` asks the reader to overwrite the file on disk or discard their text.
- * Mod+Z reverts the last saved edit, outside text fields. `onSaved` reloads the diff.
+ * Mod+Z reverts a saved edit, outside text fields, in order with other undoable review actions.
+ * `onSaved` reloads the diff.
  */
 export function useFileEdits(
   workingCopy: string,
@@ -44,23 +43,9 @@ export function useFileEdits(
   notice: ReactNode;
 } {
   const activityKey = activityKeys.fileEdits(workingCopy);
-  const [saved, setSaved] = useState<SavedEdit[]>([]);
   const reload = useRef(onSaved);
   reload.current = onSaved;
-  // The shortcut's listener outlives the render that registered it.
-  const undo = useRef(undoLast);
-  undo.current = undoLast;
-
-  useEffect(() => {
-    // The reader can undo a working-copy save even after an agent pins the review's final snapshot.
-    if (!saved.length) return;
-    return registerShortcuts(undoShortcuts, (event) => {
-      if (event.defaultPrevented || event.isComposing || event.repeat || event.shiftKey) return;
-      if (!matchesShortcut(event, undoShortcuts)) return;
-      event.preventDefault();
-      undo.current();
-    });
-  }, [saved.length > 0]);
+  const undoOwner = useUndoOwner();
 
   /** Allow edits from a parent revision when the file matches the working copy. */
   async function begin(path: string, original: string) {
@@ -107,28 +92,27 @@ export function useFileEdits(
       }
 
       conflicts.delete(id);
-      setSaved((entries) => [...entries, { path, before: disk.contents, hash: result.hash }]);
+      // The reader can undo a working-copy save even after an agent pins the review's final snapshot.
+      const edit = { path, before: disk.contents, hash: result.hash };
+      pushUndo({ label: `Edit ${path}`, owner: undoOwner, run: () => revert(edit) });
       reload.current?.();
     }
   }
 
-  /** Put back the contents from before the last saved edit, unless the file changed since. */
-  function undoLast() {
-    const edit = saved.at(-1);
-    if (!edit) return;
-    setSaved((entries) => entries.filter((entry) => entry !== edit));
+  /** Put back the contents from before a saved edit, unless the file changed since. */
+  function revert(edit: SavedEdit) {
     backgroundWrite({ activityKey, label: `Undo edit ${edit.path}`, send });
 
     /** Retry sends this again, and reports the same error while the file still differs. */
     async function send() {
       const result = await trpc.workingCopies.writeFile.mutate({
         id: workingCopy,
-        path: edit!.path,
-        contents: edit!.before,
-        hash: edit!.hash,
+        path: edit.path,
+        contents: edit.before,
+        hash: edit.hash,
       });
       if (!result.saved)
-        throw new Error(`${edit!.path} changed after this edit, so the edit was not reverted.`);
+        throw new Error(`${edit.path} changed after this edit, so the edit was not reverted.`);
       reload.current?.();
     }
   }
