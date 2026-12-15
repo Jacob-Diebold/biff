@@ -1527,6 +1527,45 @@ textarea::placeholder {
   width: auto;
   accent-color: var(--accent);
 }
+.settings-shortcuts {
+  width: 100%;
+  margin-top: 20px;
+}
+.shortcut-settings h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.shortcut-settings table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.shortcut-settings td {
+  padding: 5px 8px 5px 0;
+  vertical-align: baseline;
+}
+.shortcut-settings td:nth-child(2) {
+  white-space: nowrap;
+}
+.shortcut-settings td:last-child {
+  width: 1%;
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+.shortcut-settings td:last-child button + button {
+  margin-left: 6px;
+}
+.shortcut-unset {
+  color: var(--color-warning, #f0c77a);
+  font-size: 12px;
+}
+.shortcut-clash {
+  display: block;
+  color: var(--color-warning, #f0c77a);
+  font-size: 12px;
+}
 .review-page {
   flex: 1;
   min-height: 0;
