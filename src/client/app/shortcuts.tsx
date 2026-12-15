@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { effectiveKeys, eventKeys, isUnset, keymapVersion, subscribeKeymap } from "./keymap";
 
 export interface Shortcut {
   keys: string;
@@ -8,6 +9,26 @@ export interface Shortcut {
 const registrations = new Map<symbol, Shortcut[]>();
 const listeners = new Set<() => void>();
 let snapshot: Shortcut[] = [];
+/** Dialog and panel shortcut lists, keyed by the element that owns their key handling. */
+const scopes = new Map<Element, Shortcut[]>();
+const overlaySelector = 'dialog[open], [role="dialog"]:not([popover]), [popover]:popover-open';
+
+/** The shortcuts whose handlers can receive this key press; key remapping only translates these. */
+export function activeShortcuts(event: KeyboardEvent): Shortcut[] {
+  // An open dialog or popover takes the keyboard from the page. One without a shortcut list
+  // handles keys natively, so nothing is translated.
+  const overlay = Array.from(document.querySelectorAll(overlaySelector)).at(-1);
+  if (overlay) {
+    const owner =
+      document.querySelector("[popover]:popover-open") ??
+      document.querySelector("dialog:modal") ??
+      overlay;
+    return scopes.get(owner) ?? scopes.get(overlay) ?? [];
+  }
+  const origin = event.composedPath()[0];
+  const panel = origin instanceof Element ? origin.closest("[data-modal-scope]") : null;
+  return [...snapshot, ...(panel ? (scopes.get(panel) ?? []) : [])];
+}
 
 /** Register page hints and their listener together so unmounting removes both. */
 export function registerShortcuts(
@@ -28,7 +49,7 @@ export function registerShortcuts(
 
 /** Match keys and aliases only where their focus policy leaves native editing intact. */
 export function matchesShortcut(event: KeyboardEvent, shortcuts: Shortcut[]): boolean {
-  const key = `${event.ctrlKey || event.metaKey ? "Mod+" : ""}${event.altKey ? "Alt+" : ""}${event.shiftKey && event.key === " " ? "Shift+Space" : event.key}`;
+  const key = eventKeys(event);
   if (isTyping(event)) return false;
   // Checkbox activation and native range/radio navigation must not become review actions.
   if (
@@ -78,7 +99,7 @@ export function isTyping(event: KeyboardEvent): boolean {
 
 /** Show mounted page registrations rather than a second hard-coded help list. */
 export function PageShortcuts() {
-  const shortcuts = useSyncExternalStore(subscribe, getSnapshot);
+  const shortcuts = useRegisteredShortcuts();
   return (
     <div className="page-shortcuts">
       <ShortcutHelp shortcuts={shortcuts} page />
@@ -95,6 +116,18 @@ export function ShortcutHelp(props: { shortcuts: Shortcut[]; page?: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const container = useRef<HTMLDivElement>(null);
+
+  // Key remapping translates a dialog's or panel's keys only while its shortcuts are known.
+  useEffect(() => {
+    const scope = props.page
+      ? null
+      : container.current?.closest('dialog, [role="dialog"], [data-modal-scope]');
+    if (!scope) return;
+    scopes.set(scope, props.shortcuts);
+    return () => {
+      scopes.delete(scope);
+    };
+  }, [props.page, props.shortcuts]);
 
   useEffect(() => {
     const scope = container.current?.closest<HTMLElement>(
@@ -191,8 +224,13 @@ export function ShortcutStrip(props: { shortcuts: Shortcut[] }) {
       top: bounds.bottom,
     });
   }
+  useSyncExternalStore(subscribeKeymap, keymapVersion);
   const groups = new Map<string, Shortcut[]>();
-  for (const shortcut of props.shortcuts) {
+  // Show the key that currently triggers each shortcut, not its default.
+  const current = props.shortcuts
+    .filter((shortcut) => !isUnset(shortcut))
+    .map((shortcut) => ({ ...shortcut, keys: effectiveKeys(shortcut) }));
+  for (const shortcut of current) {
     const key = shortcut.keys.startsWith("g ") ? "g" : shortcut.keys;
     groups.set(key, [...(groups.get(key) ?? []), shortcut]);
   }
@@ -250,8 +288,12 @@ function subscribe(listener: () => void) {
 function getSnapshot() {
   return snapshot;
 }
+/** Mounted page registrations, for the shortcut settings dialog. */
+export function useRegisteredShortcuts(): Shortcut[] {
+  return useSyncExternalStore(subscribe, getSnapshot);
+}
 /** A key's label for a key cap, such as "Space" or "⌘K", keeping its case and modifier. */
-function displayKey(key: string): string {
+export function displayKey(key: string): string {
   // Use the browser's platform, not the server's: a Mac can connect to a Linux-hosted Biff.
   const modifier = /Mac|iPhone|iPad|iPod/i.test(navigator.platform) ? "⌘" : "⌃";
   return key === " "

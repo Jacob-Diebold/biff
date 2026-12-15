@@ -10,8 +10,13 @@ import { WorkingCopyCollaboration } from "../workingCopies/WorkingCopyCollaborat
 import { useNavigationShortcuts } from "../navigation/useNavigationShortcuts";
 import { NavigationTarget, ShellNavigation } from "./ShellNavigation";
 import { pullRequestRoute, workingCopyRoute } from "../navigation/fileRoute";
+import { installKeymap } from "./keymap";
+import { activeShortcuts, isTyping } from "./shortcuts";
 import "./style.css";
 import { MobilePullRequest, MobileReviews, MobileSession } from "../mobile/MobileReviews";
+
+// Registered before any component mounts, so handlers only see default keys.
+installKeymap(activeShortcuts, isTyping);
 
 /** A plain SPA shell: every review has a normal URL and browser history. */
 function App() {
