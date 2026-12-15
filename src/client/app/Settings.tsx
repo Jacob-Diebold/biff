@@ -1,6 +1,7 @@
 import { createContext, useEffect, useState } from "react";
 import { ModalHeader } from "../ui/ModalHeader";
 import { readingDefaults } from "../../shared/preferences";
+import { ShortcutSettings } from "./ShortcutSettings";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "@fontsource/jetbrains-mono/latin-500.css";
 import "@fontsource/monaspace-argon/latin-400.css";
@@ -43,8 +44,9 @@ export function useReadingSettings() {
   return { settings, setSettings };
 }
 
-/** The reading settings button and its popover: code font, text size and collapsed deletions. */
+/** The reading settings button and its popover: code font, text size, collapsed deletions and key bindings. */
 export function Settings(props: SettingsState & { trigger?: boolean }) {
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   return (
     <>
       {props.trigger !== false && (
@@ -111,7 +113,19 @@ export function Settings(props: SettingsState & { trigger?: boolean }) {
           />
           Collapse deleted lines
         </label>
+        <button
+          type="button"
+          className="settings-shortcuts"
+          onClick={(event) => {
+            // The dialog is modal; the popover it was opened from is hidden first.
+            event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+            setShortcutsOpen(true);
+          }}
+        >
+          Keyboard shortcuts…
+        </button>
       </section>
+      {shortcutsOpen && <ShortcutSettings onClose={() => setShortcutsOpen(false)} />}
     </>
   );
 }
