@@ -438,8 +438,14 @@ input[type="range"] {
   left: 50%;
   display: flex;
   width: max-content;
-  transform: translateX(calc((var(--file-index) + 0.5) * -1 * var(--file-tile-width)));
+  transform: translateX(
+    calc((var(--file-index) + 0.5) * -1 * var(--file-tile-width) - var(--file-scroll, 0px))
+  );
   transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* The rail follows the scroll gesture directly; the transition resumes when it settles. */
+.file-rail-track[data-scrolling] {
+  transition: none;
 }
 .file-tile {
   position: relative;
