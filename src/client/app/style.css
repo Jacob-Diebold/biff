@@ -2220,6 +2220,14 @@ textarea::placeholder {
   font-size: 12px;
   pointer-events: none;
 }
+/* Mod+Z's notice is centered, so it does not cover a copy notice in the corner. */
+.undo-notice {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--text);
+  font-size: 13px;
+}
 @keyframes inbox-toast-in {
   from {
     opacity: 0;

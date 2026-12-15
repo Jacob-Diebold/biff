@@ -11,6 +11,7 @@ import { useNavigationShortcuts } from "../navigation/useNavigationShortcuts";
 import { NavigationTarget, ShellNavigation } from "./ShellNavigation";
 import { pullRequestRoute, workingCopyRoute } from "../navigation/fileRoute";
 import { installKeymap } from "./keymap";
+import { useUndoShortcut } from "./undo";
 import { activeShortcuts, isTyping } from "./shortcuts";
 import "./style.css";
 import { MobilePullRequest, MobileReviews, MobileSession } from "../mobile/MobileReviews";
@@ -21,6 +22,7 @@ installKeymap(activeShortcuts, isTyping);
 /** A plain SPA shell: every review has a normal URL and browser history. */
 function App() {
   useNavigationShortcuts();
+  const undoNotice = useUndoShortcut();
   const reading = useReadingSettings();
   const [navigationTarget, setNavigationTarget] = useState<HTMLDivElement | null>(null);
   const style = {
@@ -72,6 +74,11 @@ function App() {
             </ErrorBoundary>
           </CollapseDeletedContext>
         </ReadingTypographyContext>
+        {undoNotice && (
+          <div key={undoNotice.id} className="clipboard-notice undo-notice" role="status">
+            {undoNotice.text}
+          </div>
+        )}
       </div>
     </NavigationTarget>
   );

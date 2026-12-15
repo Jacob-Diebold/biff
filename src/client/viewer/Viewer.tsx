@@ -46,6 +46,7 @@ import {
   cursorRow,
   focusedHunk,
   followUpStep,
+  goToHunk,
   initialNavigation,
   initialReviewStop,
   fileTarget,
@@ -84,7 +85,7 @@ import { useHunkProgress } from "../progress/useHunkProgress";
 import { useApprovalEdits } from "../progress/useApprovalEdits";
 import { approvalCSS, syncApprovalEditsInDOM } from "./approvalHighlights";
 import { useReconciliation } from "../progress/useReconciliation";
-import { isImportOnly, matchesHunk } from "../../shared/diffs/hunkIdentity";
+import { isImportOnly, matchesHunk, type HunkIdentity } from "../../shared/diffs/hunkIdentity";
 import { SearchOverlay } from "../search/SearchOverlay";
 import { FilePicker } from "../navigation/FilePicker";
 import { FileSearch, useFileSearch } from "../search/FileSearch";
@@ -199,7 +200,7 @@ export function Viewer(props: ViewerProps): JSX.Element {
     props.comparisonBase ?? null,
     files[index]?.name ?? "",
   );
-  const progress = useHunkProgress(files, props.review, props.progressHead);
+  const progress = useHunkProgress(files, props.review, props.progressHead, returnToUndone);
   const collapseOld = useContext(CollapseDeletedContext);
   const [frozen, setFrozen] = useState<FrozenLocation>();
   const [historical, setHistorical] = useState<{
@@ -686,6 +687,23 @@ export function Viewer(props: ViewerProps): JSX.Element {
   /** Hunk navigation skips folded import stanzas instead of stopping inside them. */
   function moveToHunk(direction: 1 | -1) {
     navigateTo(moveHunk(latestNav.current, structure, direction));
+  }
+
+  /** After Mod+Z restores review marks, move back to the first restored hunk, or its file. */
+  function returnToUndone(units: HunkIdentity[]) {
+    const hunk = progress.hunks.find((entry) => units.some((unit) => matchesHunk(unit, entry)));
+    if (hunk) {
+      navigateTo(
+        goToHunk(latestNav.current, structure, {
+          fileIndex: hunk.fileIndex,
+          hunkIndex: hunk.hunkIndex,
+          lineIndex: hunk.selected,
+        }),
+      );
+      return;
+    }
+    const fileIndex = files.findIndex((entry) => entry.name === units[0]?.path);
+    if (fileIndex >= 0 && fileIndex !== index) selectFile(fileIndex);
   }
 
   /** Space previews completion and advances without waiting for persistence. */
