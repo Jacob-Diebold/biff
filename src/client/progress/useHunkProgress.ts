@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FileDiffMetadata } from "@pierre/diffs";
 import { isAutoReviewedFile, type ReviewedHunk } from "../../shared/progress/hunkProgress";
 import {
@@ -13,6 +13,7 @@ import { notifyResource, useResourceEvents } from "../resources/resourceEvents";
 import type { ReviewRef } from "../../server/trpc/refs";
 import { reviewAlias } from "../../shared/reviewAlias";
 import { trpc } from "../resources/trpc";
+import { pushUndo, useUndoOwner } from "../app/undo";
 
 export interface HunkProgress {
   hunks: RenderedHunk[];
@@ -29,11 +30,16 @@ export interface HunkProgress {
   retry(): void;
 }
 
-/** Show approvals immediately; saves run in the background and never hold up navigation. */
+/**
+ * Show approvals immediately; saves run in the background and never hold up navigation.
+ *
+ * `onUndo` receives the units that Mod+Z restored, so the viewer can move back to them.
+ */
 export function useHunkProgress(
   files: FileDiffMetadata[],
   review?: ReviewRef,
   head?: string,
+  onUndo?: (units: HunkIdentity[]) => void,
 ): HunkProgress {
   const alias = review && reviewAlias(review);
   const resource = useResource<ReviewedHunk[]>(
@@ -52,6 +58,12 @@ export function useHunkProgress(
   const [error, setError] = useState("");
   const [undo, setUndo] = useState<HunkProgress["undo"]>();
   const units = useMemo(() => [...hunks, ...metadata], [hunks, metadata]);
+  const undoOwner = useUndoOwner();
+  // An undo entry outlives the render that recorded it, so it saves through the latest state.
+  const latest = useRef(apply);
+  latest.current = apply;
+  const latestOnUndo = useRef(onUndo);
+  latestOnUndo.current = onUndo;
 
   useEffect(() => {
     let active = true;
@@ -128,13 +140,29 @@ export function useHunkProgress(
     return true;
   }
 
-  /** Show the approvals now and save them as one batch. */
+  /** Save `value` for every changed unit, and let Mod+Z restore the units it changed. */
   function persist(changed: HunkIdentity[], value: boolean, label: string): boolean {
+    const path = changed[0]?.path;
+    const previous = changed
+      .filter((unit) => reviewed(unit) !== value)
+      .map((unit) => ({ identity: unitIdentity(unit), reviewed: !value }));
+    const changes = changed.map((unit) => ({ identity: unitIdentity(unit), reviewed: value }));
+    if (!apply(changes, label)) return false;
+    if (previous.length)
+      pushUndo({
+        label: `${value ? "Mark reviewed" : "Mark unreviewed"} · ${path}`,
+        owner: undoOwner,
+        run: () => {
+          if (!latest.current(previous, `Undo review ${path}`)) return false;
+          latestOnUndo.current?.(previous.map((change) => change.identity));
+        },
+      });
+    return true;
+  }
+
+  /** Show the approvals now and save them as one batch. */
+  function apply(changes: { identity: HunkIdentity; reviewed: boolean }[], label: string): boolean {
     if (!review || !head || !saved || !identified) return false;
-    const changes = changed.map((identity) => ({
-      identity: unitIdentity(identity),
-      reviewed: value,
-    }));
     resource.mutate(
       label,
       (records) => approve(records ?? [], changes, head),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Discussion, ReviewMessage, ReviewThread } from "../../shared/discussions/discussion";
 import type { LocalSnapshot } from "../../shared/workingCopies/workingCopies";
 import {
@@ -27,6 +27,7 @@ import {
   messageAuthor,
 } from "./BiffThreadDialog";
 import { Markdown } from "../ui/Markdown";
+import { pushUndo, useUndoOwner } from "../app/undo";
 
 interface Snapshot {
   commitId?: string;
@@ -73,6 +74,10 @@ export function useLocalDiscussion(
   );
   const [active, setActive] = useState<OpenComment>();
   const [panelOpen, setPanelOpen] = useState(false);
+  const undoOwner = useUndoOwner();
+  // An undo entry outlives the render that recorded it, so it resolves through the latest data.
+  const latestResolve = useRef(resolveThread);
+  latestResolve.current = resolveThread;
   const allData = resource.data;
   const session = snapshot.session;
   const moved =
@@ -178,10 +183,17 @@ export function useLocalDiscussion(
    * Resolve the recorded Biff thread without moving its anchor or discarding a reply draft.
    *
    * The thread changes now. Resolving also reads its messages, so its unread count clears too.
+   * Mod+Z reopens or resolves it again; reading its messages is not undone.
    */
-  function resolveThread(target: LineThread, resolved: boolean) {
+  function resolveThread(target: LineThread, resolved: boolean, remember = true) {
     const entry = data?.threads.find((thread) => `local:${thread.id}` === target.id);
     if (!review || !entry) return;
+    if (remember && entry.resolved !== resolved)
+      pushUndo({
+        label: `${resolved ? "Resolve" : "Reopen"} thread ${entry.anchor.path}:${entry.anchor.line}`,
+        owner: undoOwner,
+        run: () => latestResolve.current(target, !resolved, false),
+      });
     const keys = target.comments.map((comment) => comment.readKey ?? `local:${comment.id}`);
     resource.mutate(
       `Thread ${entry.anchor.path}:${entry.anchor.line}`,

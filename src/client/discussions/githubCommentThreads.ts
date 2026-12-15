@@ -10,6 +10,7 @@ import type { LineThread } from "./lineComments";
 import type { useConversation } from "./useConversation";
 import type { PullRequestRef } from "../../server/trpc/refs";
 import { trpc } from "../resources/trpc";
+import { pushUndo } from "../app/undo";
 
 /** Group replies under their roots and give local review comments their own previews. */
 export function buildThreads(
@@ -121,6 +122,8 @@ export function generalDiscussionThread(): LineThread {
  * The thread changes now and the server's answer replaces it. Completing a thread resolves it only
  * when the reader started it and may resolve it; the server applies that rule, and the preview
  * repeats it. Resolving a GitHub thread also reads its messages, so its unread count clears now too.
+ * Mod+Z reverses a plain resolve or reopen. Completing also records read receipts, which have no
+ * inverse, so it is not undoable.
  */
 export function resolveConversationThread(
   pr: PullRequestRef,
@@ -128,9 +131,16 @@ export function resolveConversationThread(
   thread: LineThread,
   resolved: boolean,
   complete = false,
+  remember = true,
 ): void {
   const root = thread.comments[0];
   if (!root || thread.resolved === undefined) return;
+  if (remember && !complete && thread.resolved !== resolved)
+    pushUndo({
+      label: `${resolved ? "Resolve" : "Reopen"} thread ${thread.kind === "general" ? "on PR" : `${thread.location.path}:${thread.location.line}`}`,
+      owner: conversation.undoOwner,
+      run: () => resolveConversationThread(pr, conversation, thread, !resolved, false, false),
+    });
 
   // A PR comment's resolution is Biff's own state; GitHub has no resolution for it.
   if (thread.kind === "general") {

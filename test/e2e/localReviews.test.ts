@@ -1140,11 +1140,17 @@ describe("localReviews", () => {
       await finishWhileEditing(page);
       // And Biff has saved the edit to disk
       await page.keyboard.press("Control+s");
-      await page
-        .getByText("Undo the last saved file edit", { exact: true })
-        .waitFor({ state: "attached" });
-      // When the reader undoes the save
-      await page.keyboard.press("Control+z");
+      await browserExpect
+        .poll(() => readFile(join(repo, "example.ts"), "utf8"))
+        .not.toBe("export const value = 2;\n");
+      // When the reader undoes the save, once Biff has recorded it
+      const undid = page.getByText("Undid: Edit example.ts", { exact: true });
+      await browserExpect
+        .poll(async () => {
+          await page.keyboard.press("Control+z");
+          return undid.count();
+        })
+        .toBe(1);
       // Then the working copy has the original text
       await browserExpect
         .poll(() => readFile(join(repo, "example.ts"), "utf8"))

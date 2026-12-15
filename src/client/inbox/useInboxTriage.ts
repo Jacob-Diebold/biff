@@ -1,25 +1,35 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { InboxAction, InboxPR, PersonalState } from "../../shared/inbox/inbox";
 import type { PullRequestRef } from "../../server/trpc/refs";
 import { activityKeys } from "../resources/activityKeys";
 import { backgroundWrite } from "../resources/backgroundWrite";
 import type { useInbox } from "./useInbox";
 import { trpc } from "../resources/trpc";
+import { pushUndo, useUndoOwner } from "../app/undo";
+
+/** A triage change and the personal state from before it. */
+interface TriageUndo {
+  id: string;
+  shownAt: number;
+  label: string;
+  previous: PersonalState;
+}
 
 /**
  * Archive, snooze, and restore inbox PRs, and offer to undo the latest change for five seconds.
  *
  * Each command changes the displayed row now and saves in the background. The server answers a
  * triage command with the PR's personal state before it, which the Undo notice sets again.
- * `shownAt` tells notices for repeated commands apart.
+ * `shownAt` tells notices for repeated commands apart. Mod+Z restores the same state, also after
+ * the notice is hidden.
  */
 export function useInboxTriage(resource: ReturnType<typeof useInbox>) {
-  const [undo, setUndo] = useState<{
-    id: string;
-    shownAt: number;
-    label: string;
-    previous: PersonalState;
-  }>();
+  const [undo, setUndo] = useState<TriageUndo>();
+  const undoOwner = useUndoOwner();
+  // Mod+Z and the notice's Undo button reverse each change once, whichever comes first.
+  const undone = useRef(new WeakSet<TriageUndo>());
+  const latestRestore = useRef(restore);
+  latestRestore.current = restore;
 
   useEffect(() => {
     if (!undo) return;
@@ -46,11 +56,17 @@ export function useInboxTriage(resource: ReturnType<typeof useInbox>) {
           pr: pullRequestRef(pr),
           change: { action: "set", personal },
         });
-        setUndo({
+        const record = {
           id: pr.id,
           shownAt: Date.now(),
           label: actionLabel(action),
           previous: result.previous,
+        };
+        setUndo(record);
+        pushUndo({
+          label: `${record.label} · ${pr.repository.nameWithOwner} #${pr.number}`,
+          owner: undoOwner,
+          run: () => latestRestore.current(record),
         });
         void resource.reload();
       },
@@ -60,14 +76,19 @@ export function useInboxTriage(resource: ReturnType<typeof useInbox>) {
 
   /** Restore the personal state from before this notification's action, whatever happened since. */
   function undoAction() {
-    if (!undo) return;
-    const current = resource.data?.prs.find((pr) => pr.id === undo.id);
-    if (!current) return;
-    const previous = undo.previous;
-    updateItem(undo.id, (item) => ({ ...item, personal: previous }));
+    if (undo) restore(undo);
+  }
+
+  /** Restore the personal state from before `record`'s action; false when it was already undone. */
+  function restore(record: TriageUndo): boolean {
+    const current = resource.data?.prs.find((pr) => pr.id === record.id);
+    if (!current || undone.current.has(record)) return false;
+    undone.current.add(record);
+    const previous = record.previous;
+    updateItem(record.id, (item) => ({ ...item, personal: previous }));
     backgroundWrite({
       activityKey: activityKeys.inboxTriage(),
-      label: `Undo ${undo.label}`,
+      label: `Undo ${record.label}`,
       send: async () => {
         await trpc.inbox.triage.mutate({
           pr: pullRequestRef(current),
@@ -77,7 +98,8 @@ export function useInboxTriage(resource: ReturnType<typeof useInbox>) {
       },
       failed: () => void resource.reload(),
     });
-    setUndo(undefined);
+    setUndo((shown) => (shown === record ? undefined : shown));
+    return true;
   }
 
   /** Clear the new-changes pill now; the acknowledgment pins the version the reader saw. */
