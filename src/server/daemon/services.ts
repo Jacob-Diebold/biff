@@ -1,4 +1,7 @@
+import { join } from "node:path";
+import { AgentChats } from "../agentChat/agentChats";
 import { AgentSessions } from "../agentSessions/agentSessions";
+import { dataDirectory } from "./daemonConfig";
 import { Publication } from "../discussions/publication";
 import { ThreadSync } from "../discussions/threadSync";
 import type { GitHubClient } from "../github/githubClient";
@@ -24,6 +27,7 @@ export interface Services {
   repositoryUsers: RepositoryUsers;
   workingCopies: WorkingCopies;
   agentSessions: AgentSessions;
+  agentChats: AgentChats;
   prReads: PullRequestReads;
   symbols: SymbolIndexes;
   inbox: Inbox;
@@ -60,6 +64,7 @@ export function createServices(
     repositoryUsers: new RepositoryUsers(github, storage),
     workingCopies: new WorkingCopies(storage, undefined, workingCopyProvider),
     agentSessions: new AgentSessions(storage),
+    agentChats: new AgentChats(storage, join(dataDirectory, "chat")),
     prReads: new PullRequestReads(storage, viewer, github, threadSync),
     symbols: new SymbolIndexes(storage),
     inbox: new Inbox(storage, viewer, github, threadSync),
@@ -85,6 +90,7 @@ export async function stopServices(
   responses: Promise<unknown> = Promise.resolve(),
 ): Promise<void> {
   services.stopping.abort();
+  services.agentChats.stopAll();
   // A failed refresh has already reported itself; it must not stop the database from closing.
   const drained = Promise.allSettled([
     responses,

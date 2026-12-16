@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import type { Discussion } from "../../shared/discussions/discussion";
 import type { AgentSession } from "../../shared/agentSession";
+import type { ChatUpdate } from "../../shared/agentChat";
+import type { ChatScope } from "../../server/agentChat/agentChats";
 import type { ReviewRef } from "../../server/trpc/refs";
 import { trpc } from "./trpc";
 
@@ -134,6 +136,31 @@ export function subscribeDiscussion(
 ): () => void {
   return subscribeVisible(() => {
     const subscription = trpc.review.discussionUpdates.subscribe({ review: ref }, { onData });
+    return () => subscription.unsubscribe();
+  });
+}
+
+/**
+ * Follow an agent chat while the tab is visible, receiving its state and streamed text.
+ *
+ * `onError` reports a lost connection, which the client retries on its own.
+ */
+export function subscribeAgentChat(
+  scope: ChatScope,
+  onData: (update: ChatUpdate) => void,
+  onError: () => void,
+): () => void {
+  return subscribeVisible(() => {
+    const subscription = trpc.agentChat.updates.subscribe(
+      { scope },
+      {
+        onData,
+        onError,
+        onConnectionStateChange: (state) => {
+          if (state.state === "connecting" && state.error) onError();
+        },
+      },
+    );
     return () => subscription.unsubscribe();
   });
 }
