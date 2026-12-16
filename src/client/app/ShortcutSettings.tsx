@@ -25,6 +25,7 @@ import {
   subscribeKeymap,
 } from "./keymap";
 import { undoShortcuts } from "./undo";
+import { chatShortcuts } from "../agentChat/AgentChat";
 
 interface ShortcutGroup {
   title: string;
@@ -33,7 +34,7 @@ interface ShortcutGroup {
 
 const catalog: ShortcutGroup[] = [
   { title: "Everywhere", shortcuts: [...undoShortcuts, ...historyShortcuts] },
-  { title: "Review", shortcuts: [...viewerShortcuts, ...progressShortcuts] },
+  { title: "Review", shortcuts: [...viewerShortcuts, ...progressShortcuts, ...chatShortcuts] },
   { title: "PR inbox", shortcuts: [...inboxShortcuts, ...authorShortcuts] },
   { title: "Comment list", shortcuts: commentShortcuts },
   { title: "Comment thread", shortcuts: messageShortcuts },

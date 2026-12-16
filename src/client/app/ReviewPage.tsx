@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { ReviewProgressTarget } from "../progress/ReviewProgress";
+import { useAgentChat } from "../agentChat/AgentChat";
+import type { ChatScope } from "../../server/agentChat/agentChats";
 import { BiffMenu, ReviewNavigation } from "./ShellNavigation";
 
 /**
@@ -19,15 +21,20 @@ export function ReviewPage(props: {
   status?: ReactNode;
   /** Shown after the status, such as panel buttons. */
   actions?: ReactNode;
+  /** The review's Claude Code chat, which adds a Chat button and its side panel. */
+  chat?: ChatScope;
+  /** Called when a chat turn ends, so the page can reload files the agent edited. */
+  onChatTurnFinished?(): void;
   loaded: boolean;
   loading: boolean;
   error?: string;
   children: ReactNode;
 }) {
   const [reviewProgressTarget, setReviewProgressTarget] = useState<HTMLDivElement | null>(null);
+  const chat = useAgentChat(props.chat, props.onChatTurnFinished);
   return (
     <ReviewProgressTarget.Provider value={reviewProgressTarget}>
-      <section className="review-page">
+      <section className={chat.open ? "review-page chat-open" : "review-page"}>
         <div className="source-toolbar">
           <BiffMenu />
           <div className="review-title">{props.title}</div>
@@ -38,11 +45,22 @@ export function ReviewPage(props: {
           <div className="review-toolbar-actions">
             {props.status}
             {props.actions}
+            {props.chat && (
+              <button
+                type="button"
+                aria-pressed={chat.open}
+                title="Open or close Claude Code chat (Mod+L)"
+                onClick={chat.toggle}
+              >
+                Chat
+              </button>
+            )}
           </div>
           <ReviewNavigation />
         </div>
         {!props.loaded && <LoadState loading={props.loading} error={props.error} />}
         {props.children}
+        {chat.panel}
       </section>
     </ReviewProgressTarget.Provider>
   );

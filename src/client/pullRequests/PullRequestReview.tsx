@@ -163,6 +163,7 @@ export function PullRequestReview(props: { owner: string; repo: string; number: 
       activeTime={data && <ActiveTime review={pr} head={data.pr.head.sha} />}
       status={data && !resource.loading && <LinkedLocalReview key={resource.version} pr={pr} />}
       actions={<button onClick={() => setPanelOpen("comments")}>Review comments</button>}
+      chat={pr}
       loaded={Boolean(data)}
       loading={resource.loading}
       error={resource.error}

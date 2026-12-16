@@ -33,6 +33,9 @@ interface NavigationOptions {
 // The browser owns the timeline. Only its entries' latest reading coordinates live here.
 const positions = new Map<string, { scope: string; target: ReviewNavigationTarget }>();
 const stateKey = "biffNavigationId";
+// The line most recently shown in any diff, for panels outside the viewer such as agent chat.
+let focused: ReviewLine | undefined;
+const focusListeners = new Set<() => void>();
 
 /**
  * Read where a review opens, from the current URL and browser entry.
@@ -102,6 +105,7 @@ export function useReviewNavigation(options: NavigationOptions) {
 
   /** Save the line the viewport shows, for Back to this entry and for a reload of this tab. */
   function showed(line: ReviewLine) {
+    setFocusedLine(line);
     if (opening.base) saveReviewPosition(scope, line);
     if (!options.searchOpen) remember({ path: options.path, line });
   }
@@ -244,6 +248,27 @@ function readReviewPosition(
   )
     return;
   return { path, line: saved.line, side: saved.side };
+}
+
+/** The line most recently shown in any diff in this tab. */
+export function focusedReviewLine(): ReviewLine | undefined {
+  return focused;
+}
+
+/** Call `listener` whenever the focused line changes; returns the unsubscribe. */
+export function subscribeFocusedLine(listener: () => void): () => void {
+  focusListeners.add(listener);
+  return () => {
+    focusListeners.delete(listener);
+  };
+}
+
+/** Record the focused line, notifying listeners only when it moved. */
+function setFocusedLine(line: ReviewLine) {
+  if (focused?.path === line.path && focused.line === line.line && focused.side === line.side)
+    return;
+  focused = line;
+  for (const listener of focusListeners) listener();
 }
 
 /** Save the cursor's line for this review in sessionStorage, so this tab reopens it there. */

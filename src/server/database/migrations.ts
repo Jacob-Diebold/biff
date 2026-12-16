@@ -64,6 +64,9 @@ export const schemaMigrations: Migration[] = [
   { version: 64, apply: insights },
   // Older reviews can still group the last JSDoc paragraph with its declaration.
   { version: 65, apply: (db) => splitSavedHunks(db, "jsdoc") },
+  // Local-only tables use versions far above upstream's sequence, so a future upstream
+  // migration numbered 62+ is still applied to a database that already has these.
+  { version: 9001, apply: agentChats },
 ];
 
 /** Extend the thread kind constraint without replacing the table that owns all comment anchors. */
@@ -1007,4 +1010,17 @@ function insertParagraph(
     start,
   );
   return hash;
+}
+
+/** Claude Code conversations opened from a working copy or PR. */
+function agentChats(db: Database): void {
+  db.exec(`CREATE TABLE agent_chats (
+      id INTEGER PRIMARY KEY, scope TEXT NOT NULL UNIQUE, claude_session_id TEXT,
+      model TEXT NOT NULL, permission_mode TEXT, updated_at_ms INTEGER NOT NULL
+    );
+    CREATE TABLE agent_chat_messages (
+      id INTEGER PRIMARY KEY, agent_chat_id INTEGER NOT NULL REFERENCES agent_chats(id) ON DELETE CASCADE,
+      role TEXT NOT NULL, body TEXT NOT NULL, detail TEXT, created_at_ms INTEGER NOT NULL
+    );
+    CREATE INDEX agent_chat_messages_chat ON agent_chat_messages(agent_chat_id);`);
 }

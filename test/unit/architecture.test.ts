@@ -42,6 +42,8 @@ const owners: Record<string, string> = {
   agent_sessions: "src/server/agentSessions/agentSessionStore.ts",
   agent_runs: "src/server/agentSessions/agentRunStore.ts",
   symbol_indexes: "src/server/symbols/symbolIndexStore.ts",
+  agent_chats: "src/server/agentChat/agentChatStore.ts",
+  agent_chat_messages: "src/server/agentChat/agentChatStore.ts",
   schema_migrations: "src/server/database/migrations.ts",
 };
 
