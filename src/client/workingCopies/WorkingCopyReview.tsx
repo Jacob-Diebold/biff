@@ -101,6 +101,8 @@ export function WorkingCopyReviewView(props: {
           )}
         </>
       }
+      chat={{ workingCopy: props.id }}
+      onChatTurnFinished={props.onEdited}
       loaded={Boolean(data)}
       loading={Boolean(props.loading)}
       error={props.error}
